@@ -1,14 +1,29 @@
+
 // ===== NovaForge Preview Guard =====
 const IS_PREVIEW = window.location.protocol === "about:";
 if (IS_PREVIEW) {
   console.warn("Preview mode active: backend calls disabled");
 }
 
+// ===== NovaForge Preview Guard =====
+const IS_PREVIEW = window.location.protocol === "about:";
+if (IS_PREVIEW) {
+  console.warn("Preview mode active: General data API calls disabled. Authentication attempts will try to connect to backend but may fail if backend is not running.");
+}
 
-const API_URL = "http://localhost:5001/api/data";
+const API_URL = "http://localhost:5001/api/data"; // For existing data API
+const AUTH_API_BASE_URL = "http://localhost:5001/api/auth"; // New base URL for auth endpoints
 
 document.addEventListener("DOMContentLoaded", () => {
-  if (!IS_PREVIEW) loadData();
+  if (!IS_PREVIEW) loadData(); // Only load data if not in preview and backend is assumed to be running
+  
+  const token = localStorage.getItem('authToken');
+  const username = localStorage.getItem('username');
+  if (token && username) {
+      updateAuthUI(true, username);
+  } else {
+      updateAuthUI(false);
+  }
 });
 
 async function loadData() {
@@ -16,14 +31,18 @@ async function loadData() {
     const res = await fetch(API_URL);
     const data = await res.json();
     render(data);
-  } catch {
+  } catch(error) {
+    console.error("Failed to load data:", error);
     render([]);
   }
 }
 
 async function submitData(e) {
   e.preventDefault();
-  if (IS_PREVIEW) return;
+  if (IS_PREVIEW) {
+    console.log("Data submission disabled in preview mode.");
+    return;
+  }
   const input = document.getElementById("content");
   if (!input.value) return;
   await fetch(API_URL, {
@@ -89,8 +108,9 @@ function closeModal(modalElement) {
     }
 }
 
-loginBtn.addEventListener('click', () => openModal(loginModal));
-signupBtn.addEventListener('click', () => openModal(signupModal));
+// Event listeners for modal buttons are attached in updateAuthUI and initial DOMContentLoaded
+// loginBtn.addEventListener('click', () => openModal(loginModal));
+// signupBtn.addEventListener('click', () => openModal(signupModal));
 
 closeButtons.forEach(button => {
     button.addEventListener('click', () => {
@@ -108,7 +128,7 @@ window.addEventListener('click', (event) => {
     }
 });
 
-// --- Authentication (Frontend Simulation) ---
+// --- Authentication (Frontend -> Backend Integration) ---
 const loginForm = document.getElementById('loginForm');
 const loginMessage = document.getElementById('loginMessage');
 const signupForm = document.getElementById('signupForm');
@@ -116,6 +136,7 @@ const signupMessage = document.getElementById('signupMessage');
 const authLinksContainer = document.querySelector('.auth-links');
 
 function updateAuthUI(isLoggedIn = false, username = '') {
+    authLinksContainer.innerHTML = ''; // Clear existing buttons first
     if (isLoggedIn) {
         authLinksContainer.innerHTML = `
             <span style="color: var(--dark-color); font-weight: 600; margin-right: 0.5rem;">Welcome, ${username}!</span>
@@ -140,27 +161,23 @@ loginForm.addEventListener('submit', async (e) => {
     const email = loginForm.loginEmail.value.trim();
     const password = loginForm.loginPassword.value.trim();
 
-    // --- BACKEND SIMULATION / COMMENTARY FOR AUTHENTICATION ---
-    // In a real full-stack app, this would be an API call to your backend:
-    /*
     try {
-        const response = await fetch('/api/auth/login', {
+        const response = await fetch(`${AUTH_API_BASE_URL}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password })
         });
         const data = await response.json();
         if (response.ok) {
-            // Store JWT/session token (e.g., localStorage, httpOnly cookie)
-            localStorage.setItem('authToken', data.token);
-            localStorage.setItem('username', data.username); // Store username for display
+            // Store a dummy token for client-side state, and the username from backend
+            localStorage.setItem('authToken', 'backend_verified_token_' + data.user_id);
+            localStorage.setItem('username', data.username);
             loginMessage.classList.add('alert-success');
-            loginMessage.textContent = 'Login successful! Redirecting...';
+            loginMessage.textContent = `Login successful! Welcome, ${data.username}!`;
             loginMessage.style.display = 'block';
             setTimeout(() => {
                 closeModal(loginModal);
                 updateAuthUI(true, data.username);
-                // window.location.href = '/dashboard'; // Redirect to a protected page
             }, 1500);
         } else {
             loginMessage.classList.add('alert-error');
@@ -170,25 +187,7 @@ loginForm.addEventListener('submit', async (e) => {
     } catch (error) {
         console.error('Login error:', error);
         loginMessage.classList.add('alert-error');
-        loginMessage.textContent = 'An error occurred during login. Please try again.';
-        loginMessage.style.display = 'block';
-    }
-    */
-
-    // Client-side simulation for demo
-    if (email === 'test@example.com' && password === 'password123') {
-        localStorage.setItem('authToken', 'fake_jwt_token');
-        localStorage.setItem('username', 'DemoUser');
-        loginMessage.classList.add('alert-success');
-        loginMessage.textContent = 'Login successful! Welcome, DemoUser!';
-        loginMessage.style.display = 'block';
-        setTimeout(() => {
-            closeModal(loginModal);
-            updateAuthUI(true, 'DemoUser');
-        }, 1500);
-    } else {
-        loginMessage.classList.add('alert-error');
-        loginMessage.textContent = 'Invalid email or password.';
+        loginMessage.textContent = 'An error occurred during login. Please try again. (Is the backend running?)';
         loginMessage.style.display = 'block';
     }
 });
@@ -209,11 +208,15 @@ signupForm.addEventListener('submit', async (e) => {
         signupMessage.style.display = 'block';
         return;
     }
+    if (!username || !email || !password) {
+        signupMessage.classList.add('alert-error');
+        signupMessage.textContent = 'Please fill in all fields.';
+        signupMessage.style.display = 'block';
+        return;
+    }
 
-    // --- BACKEND SIMULATION / COMMENTARY FOR AUTHENTICATION ---
-    /*
     try {
-        const response = await fetch('/api/auth/signup', {
+        const response = await fetch(`${AUTH_API_BASE_URL}/signup`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username, email, password })
@@ -221,7 +224,7 @@ signupForm.addEventListener('submit', async (e) => {
         const data = await response.json();
         if (response.ok) {
             signupMessage.classList.add('alert-success');
-            signupMessage.textContent = 'Signup successful! Please login.';
+            signupMessage.textContent = 'Signup successful! You can now log in with your credentials.';
             signupMessage.style.display = 'block';
             setTimeout(() => {
                 closeModal(signupModal);
@@ -235,53 +238,23 @@ signupForm.addEventListener('submit', async (e) => {
     } catch (error) {
         console.error('Signup error:', error);
         signupMessage.classList.add('alert-error');
-        signupMessage.textContent = 'An error occurred during signup. Please try again.';
-        signupMessage.style.display = 'block';
-    }
-    */
-
-    // Client-side simulation for demo
-    if (username && email && password) {
-        signupMessage.classList.add('alert-success');
-        signupMessage.textContent = 'Signup successful! You can now log in with your credentials.';
-        signupMessage.style.display = 'block';
-        setTimeout(() => {
-            closeModal(signupModal);
-            openModal(loginModal); // Open login modal
-        }, 1500);
-    } else {
-        signupMessage.classList.add('alert-error');
-        signupMessage.textContent = 'Please fill in all fields.';
+        signupMessage.textContent = 'An error occurred during signup. Please try again. (Is the backend running?)';
         signupMessage.style.display = 'block';
     }
 });
 
 function logout() {
-    // --- BACKEND SIMULATION / COMMENTARY FOR AUTHENTICATION ---
-    /*
-    try {
-        await fetch('/api/auth/logout', { method: 'POST' }); // Invalidate session on backend
-    } catch (error) {
-        console.error('Logout error:', error);
-        // Continue logout on frontend even if backend call fails
-    }
-    */
+    // Optional: make a backend call to invalidate session if applicable (e.g., for real JWT blacklisting or Flask sessions)
+    fetch(`${AUTH_API_BASE_URL}/logout`, { method: 'POST' })
+        .then(response => response.json())
+        .then(data => console.log(data.message))
+        .catch(error => console.error('Logout error:', error));
+    
     localStorage.removeItem('authToken');
     localStorage.removeItem('username');
     alert('You have been logged out.'); // For demo purposes
     updateAuthUI(false);
 }
-
-// Check login status on page load
-document.addEventListener('DOMContentLoaded', () => {
-    const token = localStorage.getItem('authToken');
-    const username = localStorage.getItem('username');
-    if (token && username) {
-        updateAuthUI(true, username);
-    } else {
-        updateAuthUI(false);
-    }
-});
 
 
 // --- Contact Form Submission (Frontend Simulation) ---
